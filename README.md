@@ -1,6 +1,6 @@
 # Kindlebrain
 
-Personal, text-only chat for a Kindle Paperwhite. The droplet calls OpenAI Chat Completions or Anthropic Messages. Only the admin page uses JavaScript (to reveal a newly typed key).
+Personal, text-only chat for a Kindle Paperwhite. The droplet calls OpenAI Chat Completions or Anthropic Messages. Only the admin dashboard uses JavaScript.
 
 ## Install on a DigitalOcean droplet
 
@@ -45,6 +45,16 @@ Read the passwords privately from .env. Keep that file secure and back up SECRET
 1. On a computer open **https://chat.example.com/admin** with ADMIN_PASSWORD and press Enter. Save a key and exact text model ID for one or both providers. Choose a model available to your account from [OpenAI](https://platform.openai.com/docs/models) (Chat Completions compatible) or [Anthropic](https://platform.claude.com/docs/en/about-claude/models/overview) (Messages compatible). API billing is separate from consumer subscriptions. Set spending alerts or limits. Sign out.
 2. On the Kindle connect to Wi-Fi, enable cookies, open **https://chat.example.com/** and enter CHAT_PASSWORD. Press Enter or Go to sign in. Select a model and send a short message. For slow replies tap **Check for answer**. Refreshing the resulting GET page does not send another prompt. Requests time out after 90 seconds. A failed request may still incur charges.
 3. Ask a follow-up, then tap **+** for a new conversation or **Chats** to reopen one. Switching models keeps your chat. The new provider receives up to five previous exchanges. A divider marks the change. Only the latest six exchanges appear, newest first.
+
+## Managing chats
+
+Open the admin page in a modern browser and choose **Chats**. Search across saved questions, replies, titles, models and providers. Select a conversation to read its retained exchanges in chronological order. Refresh to pick up changes from another device.
+
+- **Export text** and **Export JSON** download the selected chat. **Export all JSON** includes every retained chat, even when search is active. Downloads are unencrypted. Keep them private.
+- **Delete** asks for confirmation before removing a conversation from the shared file and active server sessions. Refresh any open pages to clear their displayed copies. This does not erase prior downloads, backups or provider records.
+- **Models** opens the provider settings. Stored API keys are never sent to the browser.
+
+For an existing deployment, run `git pull --ff-only` and `sudo docker compose up -d --force-recreate app` in the checkout to include the dashboard module. This ends active sessions and keeps saved data.
 
 ## Browser considerations
 

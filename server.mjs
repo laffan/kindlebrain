@@ -1,3 +1,4 @@
+import { dashboard } from "./admin.mjs";
 import { dirname, join } from "node:path";
 import { createServer } from "node:http";
 import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
@@ -47,17 +48,20 @@ function remember(chat) {
     chat,
     ...savedChats.filter((item) => item.key !== chat.key),
   ].slice(0, 20);
+  persist(next);
+}
+function persist(next) {
   // Keep draft text, in-flight requests and errors out of durable history.
-  save(
-    historyFile,
-    next.map(({ key, title, turns }) => ({
-      key,
-      title,
-      turns,
-      provider: turns.at(-1).provider,
-    })),
-  );
+  save(historyFile, snapshot(next));
   savedChats = next;
+}
+function snapshot(next) {
+  return next.map(({ key, title, turns }) => ({
+    key,
+    title,
+    turns,
+    provider: turns.at(-1).provider,
+  }));
 }
 
 const providers = ["OpenAI", "Anthropic"];
@@ -126,17 +130,7 @@ function settings(note) {
   <button name="action" value="save">Save</button>
   ${config[p] ? '<button name="action" value="remove">Remove key</button>' : ""}</form></fieldset>`,
       )
-      .join("") +
-    `<script>document.querySelectorAll('input[type=password]').forEach(input=>{
-    const toggle=document.createElement('button')
-    toggle.type='button'
-    toggle.textContent='Show key'
-    toggle.onclick=()=>{
-      input.type=input.type==='password'?'text':'password'
-      toggle.textContent=input.type==='password'?'Show key':'Hide key'
-    }
-    input.parentElement.after(toggle)
-  })</script>`
+      .join("")
   );
 }
 function newChat(provider) {
@@ -268,8 +262,17 @@ export const server = createServer(async (req, res) => {
         body += chunk;
         if (body.length > 64000) return fail(413);
       }
-      const { password, csrf, open, action, provider, token, model, prompt } =
-        Object.fromEntries(new URLSearchParams(body));
+      const {
+        password,
+        csrf,
+        open,
+        target,
+        action,
+        provider,
+        token,
+        model,
+        prompt,
+      } = Object.fromEntries(new URLSearchParams(body));
       if (!s) {
         if (!password) return back();
         if (failures >= 20) return fail(429);
@@ -291,6 +294,20 @@ export const server = createServer(async (req, res) => {
       if (action === "logout") {
         sessions.delete(sid);
         setCookie("");
+        return back();
+      }
+      if (admin && action === "delete") {
+        const selected = savedChats.find((c) => c.key === target);
+        if (!selected) return fail(404);
+        persist(savedChats.filter((c) => c !== selected));
+        selected.deleted = true;
+        for (const session of sessions.values()) {
+          if (session.admin || !session.chats.includes(selected)) continue;
+          if (session.chats[0] === selected) session.csrf = id();
+          session.chats = session.chats.filter((c) => c !== selected);
+          if (!session.chats.length) session.chats = [newChat()];
+        }
+        s.note = "Conversation deleted.";
         return back();
       }
       if (!admin) {
@@ -370,6 +387,7 @@ export const server = createServer(async (req, res) => {
         messages.push({ role: "user", content: prompt.trim() });
         const job = answer(provider, cfg, messages)
           .then((content) => {
+            if (c.deleted) return;
             c.title ||= prompt.trim().slice(0, 80);
             c.turns.push({
               provider,
@@ -403,8 +421,11 @@ export const server = createServer(async (req, res) => {
     if (req.method !== "GET") return fail(405);
     let html = s
       ? admin
-        ? settings(s.note || "") +
-          '<form method="post"><button class="exit" name="action" value="logout">Sign out</button></form>'
+        ? dashboard(
+            snapshot(savedChats),
+            settings(s.note || ""),
+            Boolean(s.note && s.note.includes("settings")),
+          )
         : chat(s)
       : '<form class="login" method="post"><input aria-label="Password" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required></form>';
     if (s) {
@@ -416,7 +437,7 @@ export const server = createServer(async (req, res) => {
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.end(
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${s ? "Kindlebrain" : ""}</title><style>${styles}</style></head><body>${admin && s ? "<h1>Kindlebrain</h1>" : ""}${html}</body></html>`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${s ? "Kindlebrain" : ""}</title><style>${admin && s ? "" : styles}</style></head><body>${html}</body></html>`,
     );
   } catch {
     fail(500);

@@ -101,6 +101,23 @@ test("login, encrypted settings and script-free multi-turn chat", async (t) => {
   assert.match(await fresh(), /Claude reply/);
   await fresh(msg);
   assert.equal(calls.at(-1)[2].messages.length, 7);
+  const manager = client("/admin", restarted);
+  await manager({ password: admin });
+  const dashboard = await manager();
+  assert.doesNotMatch(dashboard, /hidden-token|<script>bad/);
+  const target = dashboard.match(/"key":"([a-f0-9]+)"/)[1];
+  await fresh();
+  await fresh({ action: "delete", target }, 400);
+  await manager({ action: "delete", target, csrf: "wrong" }, 403);
+  await manager({ action: "delete", target });
+  assert.doesNotMatch(await fresh(), /Claude reply/);
+  const { server: clean } = await import("./server.mjs?clean");
+  clean.listen(0, "127.0.0.1");
+  await new Promise((resolve) => clean.once("listening", resolve));
+  t.after(() => clean.close());
+  const afterDelete = client("/", clean);
+  await afterDelete({ password: chat });
+  assert.doesNotMatch(await afterDelete(), /Claude reply/);
 });
 
 test("folder redirects, login, cookie paths and isolation from site root", async (t) => {

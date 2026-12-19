@@ -12,6 +12,7 @@ services:
       DATA: /home/node/data/keys.enc
     volumes:
       - ./server.mjs:/home/node/server.mjs:ro
+      - ./admin.mjs:/home/node/admin.mjs:ro
       - ./data:/home/node/data
   proxy:
     image: caddy:2-alpine
