@@ -123,7 +123,7 @@ function newChat(provider) {
 function chat(s) {
   const current = s.chats[0];
   const tabs = `<nav><form method="post">
- <button name="action" value="new" aria-label="New chat">+</button><button name="action" value="current" class="${s.list ? "" : "active"}">Current chat</button><button name="action" value="list" class="${s.list ? "active" : ""}">Chats</button>
+ <button name="action" value="new" aria-label="New chat">+</button><button name="action" value="current" class="${s.list ? "" : "active"}">Current chat</button><button name="action" value="list" class="${s.list ? "active" : ""}">Chats</button><button name="action" value="logout">Sign out</button>
  </form></nav>`;
   if (s.list)
     return (
@@ -173,9 +173,11 @@ fieldset{margin:1em 0}a{color:black}
 nav{margin-bottom:1.2em}
 nav button,.index button,.compose button,select,small,h2,.exit{font: bold 17px Arial,sans-serif}
 nav button{width:32%;height:50px;background:white;color:black;margin:0;padding:0}
-nav button[value=new]{width:17%;font-size:26px;vertical-align:top}
-nav button+button{width:50%;border-left:0;vertical-align:top}
-nav button:last-child{width:33%}
+nav button[value=new]{width:13%;font-size:26px;vertical-align:top}
+nav button+button{width:38%;border-left:0;vertical-align:top}
+nav button[value=list]{width:21%}
+nav button[value=logout]{width:26%;margin-left:2%;border-left:2px solid}
+@media(max-width:400px){nav button{font-size:14px}}
 nav .active{background:black;color:white}
 .question{border-left:4px solid;padding-left:.75em;font-style:italic;margin-bottom:1em;white-space:pre-wrap}
 .answer{white-space:pre-wrap}
@@ -356,8 +358,10 @@ export const server = createServer(async (req, res) => {
     }
     if (req.method !== "GET") return fail(405);
     let html = s
-      ? (admin ? settings(s.note || "") : chat(s)) +
-        '<form method="post"><button class="exit" name="action" value="logout">Sign out</button></form>'
+      ? admin
+        ? settings(s.note || "") +
+          '<form method="post"><button class="exit" name="action" value="logout">Sign out</button></form>'
+        : chat(s)
       : '<form class="login" method="post"><input aria-label="Password" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required></form>';
     if (s) {
       s.note = "";
