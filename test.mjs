@@ -67,7 +67,9 @@ test("login, encrypted settings and script-free multi-turn chat", async (t) => {
   assert.match(await c(), /Claude reply/);
   assert.equal(calls[2][2].messages.length, 5);
   assert.equal(calls[2][1]["x-api-key"], "hidden-token");
-  assert.match(await c(), /class="switch"/);
+  const switched = await c();
+  assert.match(switched, /class="switch"/);
+  assert.match(switched, /<textarea[^]*<section>[^]*Claude reply[^]*&lt;script&gt;/);
   await c({ action: "new" });
   assert.doesNotMatch(await c(), /Claude reply/);
   await c({ action: "list" });

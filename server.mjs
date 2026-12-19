@@ -159,12 +159,7 @@ function chat(s) {
  </section>`,
     )
     .reverse();
-  return (
-    tabs +
-    (turns.shift() || "") +
-    composer +
-    (turns.length ? "<h2>Earlier</h2>" + turns.join("") : "")
-  );
+  return tabs + composer + turns.join("");
 }
 
 const styles = `
@@ -186,8 +181,8 @@ nav .active{background:black;color:white}
 .answer{white-space:pre-wrap}
 small,h2{display:block;font-size:14px;text-transform:uppercase;letter-spacing:.12em;margin:0 0 .5em}
 .compose{border:2px solid;margin:1.2em 0}
-textarea{border:none;margin:0;resize:none}
-select,.compose button{height:48px;width:72%;border:0;border-top:2px solid;margin:0;vertical-align:top}
+textarea{border:none;border-bottom:2px solid black;margin:0;resize:none}
+select,.compose button{height:48px;width:72%;border:0;margin:0;vertical-align:top}
 .compose button{width:28%}
 .switch{text-align:center;margin:1.6em 0 1em;background:linear-gradient(black,black) center/100% 2px no-repeat;font:bold 16px Arial,sans-serif}
 .switch span{background:white;padding:0 .8em}
