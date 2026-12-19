@@ -25,16 +25,19 @@ test("login, encrypted settings and script-free multi-turn chat", async (t) => {
         : { choices: [{ message: { content: "<script>bad</script>" } }] },
     );
   });
-  function client(path) {
+  function client(path, instance = server) {
     let cookie = "",
       csrf = "";
     return async (data, status = data ? 303 : 200) => {
-      const r = await http("http://127.0.0.1:" + server.address().port + path, {
-        method: data ? "POST" : "GET",
-        redirect: "manual",
-        headers: { cookie },
-        body: data ? new URLSearchParams({ csrf, ...data }) : undefined,
-      });
+      const r = await http(
+        "http://127.0.0.1:" + instance.address().port + path,
+        {
+          method: data ? "POST" : "GET",
+          redirect: "manual",
+          headers: { cookie },
+          body: data ? new URLSearchParams({ csrf, ...data }) : undefined,
+        },
+      );
       assert.equal(r.status, status);
       cookie = r.headers.get("set-cookie")?.split(";")[0] ?? cookie;
       const html = await r.text();
@@ -69,7 +72,10 @@ test("login, encrypted settings and script-free multi-turn chat", async (t) => {
   assert.equal(calls[2][1]["x-api-key"], "hidden-token");
   const switched = await c();
   assert.match(switched, /class="switch"/);
-  assert.match(switched, /<textarea[^]*<section>[^]*Claude reply[^]*&lt;script&gt;/);
+  assert.match(
+    switched,
+    /<textarea[^]*<section>[^]*Claude reply[^]*&lt;script&gt;/,
+  );
   await c({ action: "new" });
   assert.doesNotMatch(await c(), /Claude reply/);
   await c({ action: "list" });
@@ -77,4 +83,22 @@ test("login, encrypted settings and script-free multi-turn chat", async (t) => {
   assert.match(list, /Hello/);
   await c({ open: [...list.matchAll(/name="open" value="([^"]+)"/g)][1][1] });
   assert.match(await c(), /Claude reply/);
+
+  assert.ok(
+    !readFileSync(DATA.replace(/keys$/, "chats.enc")).includes("Claude reply"),
+  );
+  await c({ action: "logout" });
+  assert.doesNotMatch(await c(), /Claude reply/);
+  await c({ password: chat });
+  assert.match(await c(), /Claude reply/);
+  const { server: restarted } = await import("./server.mjs?restart");
+  restarted.listen(0, "127.0.0.1");
+  await new Promise((resolve) => restarted.once("listening", resolve));
+  t.after(() => restarted.close());
+  const fresh = client("/", restarted);
+  assert.doesNotMatch(await fresh(), /Claude reply/);
+  await fresh({ password: chat });
+  assert.match(await fresh(), /Claude reply/);
+  await fresh(msg);
+  assert.equal(calls.at(-1)[2].messages.length, 7);
 });

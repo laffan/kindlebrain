@@ -1,3 +1,4 @@
+import { dirname, join } from "node:path";
 import { createServer } from "node:http";
 import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
@@ -18,23 +19,42 @@ if (
     "Set distinct passwords (16+ characters) and a 32-byte hex SECRET",
   );
 const key = Buffer.from(SECRET, "hex");
-function load() {
-  if (!existsSync(DATA)) return {};
-  const b = readFileSync(DATA);
+function load(file, fallback) {
+  if (!existsSync(file)) return fallback;
+  const b = readFileSync(file);
   const d = createDecipheriv("aes-256-gcm", key, b.subarray(0, 12));
   d.setAuthTag(b.subarray(12, 28));
   return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]));
 }
-let config = load();
-function save(next) {
+let config = load(DATA, {});
+function save(file, next) {
   const iv = randomBytes(12),
     c = createCipheriv("aes-256-gcm", key, iv);
   const body = Buffer.concat([c.update(JSON.stringify(next)), c.final()]);
-  writeFileSync(DATA + ".tmp", Buffer.concat([iv, c.getAuthTag(), body]), {
+  writeFileSync(file + ".tmp", Buffer.concat([iv, c.getAuthTag(), body]), {
     mode: 0o600,
   });
-  renameSync(DATA + ".tmp", DATA);
-  config = next;
+  renameSync(file + ".tmp", file);
+}
+
+const historyFile = join(dirname(DATA), "chats.enc");
+let savedChats = load(historyFile, []);
+function remember(chat) {
+  const next = [
+    chat,
+    ...savedChats.filter((item) => item.key !== chat.key),
+  ].slice(0, 20);
+  // Keep draft text, in-flight requests and errors out of durable history.
+  save(
+    historyFile,
+    next.map(({ key, title, turns }) => ({
+      key,
+      title,
+      turns,
+      provider: turns.at(-1).provider,
+    })),
+  );
+  savedChats = next;
 }
 
 const providers = ["OpenAI", "Anthropic"];
@@ -159,7 +179,10 @@ function chat(s) {
  </section>`,
     )
     .reverse();
-  return tabs + composer + turns.join("");
+  const warning = current.unsaved
+    ? "<p>Could not save the latest reply to disk. Check available storage and file permissions.</p>"
+    : "";
+  return tabs + warning + composer + turns.join("");
 }
 
 const styles = `
@@ -251,7 +274,7 @@ export const server = createServer(async (req, res) => {
         sessions.set(fresh, {
           admin,
           csrf: id(),
-          chats: [newChat()],
+          chats: admin ? [] : savedChats.length ? [...savedChats] : [newChat()],
           until: Date.now() + (admin ? 900000 : 86400000),
         });
         setCookie(fresh);
@@ -282,6 +305,13 @@ export const server = createServer(async (req, res) => {
           return fail(400);
         if (open || action !== "send") {
           s.list = !open && action === "list";
+          if (s.list) {
+            const local = s.chats.filter((c) => !c.turns.length);
+            s.chats = [...new Set([s.chats[0], ...local, ...savedChats])].slice(
+              0,
+              20,
+            );
+          }
           s.csrf = id();
           return back();
         }
@@ -302,7 +332,8 @@ export const server = createServer(async (req, res) => {
             return fail(400);
           next[provider] = { model: model.trim(), token: value };
         }
-        save(next);
+        save(DATA, next);
+        config = next;
         s.note = provider + " settings updated.";
       } else {
         const cfg = config[provider];
@@ -342,6 +373,12 @@ export const server = createServer(async (req, res) => {
             });
             c.turns = c.turns.slice(-6);
             c.draft = "";
+            try {
+              remember(c);
+              c.unsaved = false;
+            } catch {
+              c.unsaved = true;
+            }
           })
           .catch(() => {
             c.error = true;
