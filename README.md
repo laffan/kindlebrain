@@ -26,9 +26,9 @@ sudo docker compose ps
 
 Read the passwords privately from .env. Keep that file secure and back up SECRET separately. Losing it prevents recovery of saved keys. Never regenerate it over an existing installation. Caddy obtains an HTTPS certificate automatically. Check `sudo docker compose logs proxy` if HTTPS fails.
 
-1. On a computer open **https://chat.example.com/admin** with ADMIN_PASSWORD. Save a key and exact text model ID for one or both providers. Choose a model available to your account from [OpenAI](https://platform.openai.com/docs/models) (Chat Completions compatible) or [Anthropic](https://platform.claude.com/docs/en/about-claude/models/overview) (Messages compatible). API billing is separate from consumer subscriptions. Set spending alerts or limits. Sign out.
-2. On the Kindle connect to Wi-Fi, enable cookies, open **https://chat.example.com/** and enter CHAT_PASSWORD. Select a model and send a short message. For slow replies tap **Check for answer**. Refreshing the resulting GET page does not send another prompt. Requests time out after 90 seconds. A failed request may still incur charges.
-3. Ask a follow-up, then tap **New chat** to clear the conversation. Changing models starts fresh on send. Only the latest six exchanges appear, newest first. Each send includes up to five earlier exchanges with the selected provider.
+1. On a computer open **https://chat.example.com/admin** with ADMIN_PASSWORD and press Enter. Save a key and exact text model ID for one or both providers. Choose a model available to your account from [OpenAI](https://platform.openai.com/docs/models) (Chat Completions compatible) or [Anthropic](https://platform.claude.com/docs/en/about-claude/models/overview) (Messages compatible). API billing is separate from consumer subscriptions. Set spending alerts or limits. Sign out.
+2. On the Kindle connect to Wi-Fi, enable cookies, open **https://chat.example.com/** and enter CHAT_PASSWORD. Press Enter or Go to sign in. Select a model and send a short message. For slow replies tap **Check for answer**. Refreshing the resulting GET page does not send another prompt. Requests time out after 90 seconds. A failed request may still incur charges.
+3. Ask a follow-up, then tap **+** for a new conversation or **Chats** to reopen one. Switching models keeps your chat. The new provider receives up to five previous exchanges. A divider marks the change. Only the latest six exchanges appear, newest first.
 
 ## Browser considerations
 
@@ -36,6 +36,6 @@ Read the passwords privately from .env. Keep that file secure and back up SECRET
 
 ## Operations
 
-Single process, single trusted household. Sessions and conversations live in RAM until sign-out, expiry (24 hours for chat, 15 minutes for admin) or restart. Restart after password changes with `sudo docker compose up -d --force-recreate`. Twenty failed logins lock new logins until the next minute window. Keys are encrypted with AES-256-GCM under data/. Anyone with droplet access to both the file and SECRET can recover them. Removing a key locally does not revoke it at the provider. Prompts and replies are subject to the provider's data policies.
+Single process, single trusted household. Each session holds up to 20 chats. Creating more drops the least recently opened chat. Sessions and conversations live in RAM until sign-out, expiry (24 hours for chat, 15 minutes for admin) or restart. Restart after password changes with `sudo docker compose up -d --force-recreate`. Twenty failed logins lock new logins until the next minute window. Keys are encrypted with AES-256-GCM under data/. Anyone with droplet access to both the file and SECRET can recover them. Removing a key locally does not revoke it at the provider. Prompts and replies are subject to the provider's data policies.
 
 Run `node --test test.mjs` on Node 24. Tests simulate both APIs without sending data or spending credits. For local development only, export the three secrets and run `LOCAL=1 node server.mjs` at http://127.0.0.1:3000 (disables Secure cookies).

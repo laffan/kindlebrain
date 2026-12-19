@@ -65,8 +65,14 @@ test("login, encrypted settings and script-free multi-turn chat", async (t) => {
   assert.equal(calls[0][1].Authorization, "Bearer hidden-token");
   await c({ ...msg, provider: "Anthropic" });
   assert.match(await c(), /Claude reply/);
-  assert.equal(calls[2][2].messages.length, 1);
+  assert.equal(calls[2][2].messages.length, 5);
   assert.equal(calls[2][1]["x-api-key"], "hidden-token");
-  await c({ action: "clear" });
+  assert.match(await c(), /class="switch"/);
+  await c({ action: "new" });
   assert.doesNotMatch(await c(), /Claude reply/);
+  await c({ action: "list" });
+  const list = await c();
+  assert.match(list, /Hello/);
+  await c({ open: [...list.matchAll(/name="open" value="([^"]+)"/g)][1][1] });
+  assert.match(await c(), /Claude reply/);
 });

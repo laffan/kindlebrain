@@ -116,36 +116,87 @@ function settings(note) {
   })</script>`
   );
 }
+function newChat(provider) {
+  return { key: id(), provider, turns: [] };
+}
+
 function chat(s) {
-  const options = providers.filter((p) => config[p]);
-  const history = s.history
-    .slice()
-    .reverse()
-    .map(
-      (m) =>
-        `<div class="turn"><b>${m.role === "user" ? "You" : esc(s.provider)}</b><div>${esc(m.content)}</div></div>`,
+  const current = s.chats[0];
+  const tabs = `<nav><form method="post">
+ <button name="action" value="new" aria-label="New chat">+</button><button name="action" value="current" class="${s.list ? "" : "active"}">Current chat</button><button name="action" value="list" class="${s.list ? "active" : ""}">Chats</button>
+ </form></nav>`;
+  if (s.list)
+    return (
+      tabs +
+      '<form method="post"><div class="index">' +
+      s.chats
+        .map(
+          (c) =>
+            `<button name="open" value="${c.key}"><small>${c === current ? "Current · " : ""}${c.turns.length} ${c.turns.length === 1 ? "reply" : "replies"}${c.pending ? " · Waiting" : ""}</small>${esc(c.title || c.draft || "New chat").slice(0, 160)}</button>`,
+        )
+        .join("") +
+      "</div></form>"
     );
+
+  const options = providers.filter((p) => config[p]);
+  const composer = current.pending
+    ? '<p>Waiting for a reply. <a href="/">Check for answer</a></p>'
+    : !options.length
+      ? "<p>Set up a model at /admin on your computer.</p>"
+      : (current.error
+          ? "<p>Request failed. Check the model, key and quota before retrying.</p>"
+          : "") +
+        `<form method="post"><div class="compose">
+ <textarea aria-label="Message" placeholder="Write a message…" name="prompt" rows="2" maxlength="4000" required>${esc(current.draft || "")}</textarea>
+ <select name="provider" aria-label="Model">${options.map((p) => `<option value="${p}" ${current.provider === p ? "selected" : ""}>${esc(config[p].model)} · ${p}</option>`).join("")}</select><button name="action" value="send">Send</button>
+ </div></form>`;
+  const turns = current.turns
+    .map(
+      (t) => `
+ <section>${t.changed ? `<div class="switch"><span>${esc(t.model)}</span></div>` : ""}
+ <div class="question">${esc(t.prompt)}</div>
+ <small>${esc(t.provider)}</small><div class="answer">${esc(t.content)}</div>
+ </section>`,
+    )
+    .reverse();
   return (
-    (s.pending
-      ? '<p>Waiting for a reply. <a href="/">Check for answer</a></p>'
-      : "") +
-    (s.error
-      ? "<p>Request failed or returned no text. Check the model, key and quota before retrying.</p>"
-      : "") +
-    (history.shift() || "") +
-    (s.pending
-      ? ""
-      : !options.length
-        ? "<p>Set up a model at /admin on your computer.</p>"
-        : `<form method="post"><label>Message<textarea rows="3" maxlength="4000" name="prompt">${esc(s.draft || "")}</textarea></label>
-    <select name="provider" aria-label="Model">${options.map((p) => `<option value="${p}" ${p === s.provider ? "selected" : ""}>${p} · ${esc(config[p].model)}</option>`).join("")}</select>
-    <button name="action" value="send">Send</button></form>
-    <p>Changing provider or model starts a new chat.</p>
-    <form method="post"><button name="action" value="clear">New chat</button></form>`) +
-    history.join("")
+    tabs +
+    (turns.shift() || "") +
+    composer +
+    (turns.length ? "<h2>Earlier</h2>" + turns.join("") : "")
   );
 }
 
+const styles = `
+body{max-width:32em;margin:1em auto;padding:0 4%;font:20px/1.48 Georgia,serif;color:black;background:white;word-wrap:break-word}
+input,textarea,select,button{font:inherit;border:2px solid black;background:white;color:black;padding:.45em;max-width:100%;margin:.25em 0;box-sizing:border-box;border-radius:0}
+textarea,input{display:block;width:100%}
+button{background:black;color:white;padding:.45em .8em;cursor:pointer}
+fieldset{margin:1em 0}a{color:black}
+.login{max-width:16em;margin:25% auto}
+.login input{text-align:center;letter-spacing:.2em}
+nav{margin-bottom:1.2em}
+nav button,.index button,.compose button,select,small,h2,.exit{font: bold 17px Arial,sans-serif}
+nav button{width:32%;height:50px;background:white;color:black;margin:0;padding:0}
+nav button[value=new]{width:17%;font-size:26px;vertical-align:top}
+nav button+button{width:50%;border-left:0;vertical-align:top}
+nav button:last-child{width:33%}
+nav .active{background:black;color:white}
+.question{border-left:4px solid;padding-left:.75em;font-style:italic;margin-bottom:1em;white-space:pre-wrap}
+.answer{white-space:pre-wrap}
+small,h2{display:block;font-size:14px;text-transform:uppercase;letter-spacing:.12em;margin:0 0 .5em}
+.compose{border:2px solid;margin:1.2em 0}
+textarea{border:none;margin:0;resize:none}
+select,.compose button{height:48px;width:72%;border:0;border-top:2px solid;margin:0;vertical-align:top}
+.compose button{width:28%}
+.switch{text-align:center;margin:1.6em 0 1em;background:linear-gradient(black,black) center/100% 2px no-repeat;font:bold 16px Arial,sans-serif}
+.switch span{background:white;padding:0 .8em}
+h2{border-bottom:3px double;padding-bottom:.6em}
+section{margin:1em 0}
+section+section{border-top:1px solid;padding-top:1em}
+.index button{display:block;text-align:left;width:100%;border:none;border-bottom:1px solid;background:white;color:black;font:22px Georgia,serif;padding:.9em 0}
+.exit{background:white;color:black;border:0;text-decoration:underline;padding:.65em 0}
+`;
 export const server = createServer(async (req, res) => {
   const path = req.url,
     admin = path === "/admin";
@@ -190,7 +241,7 @@ export const server = createServer(async (req, res) => {
         body += chunk;
         if (body.length > 64000) return fail(413);
       }
-      const { password, csrf, action, provider, token, model, prompt } =
+      const { password, csrf, open, action, provider, token, model, prompt } =
         Object.fromEntries(new URLSearchParams(body));
       if (!s) {
         if (!password) return back();
@@ -203,7 +254,7 @@ export const server = createServer(async (req, res) => {
         sessions.set(fresh, {
           admin,
           csrf: id(),
-          history: [],
+          chats: [newChat()],
           until: Date.now() + (admin ? 900000 : 86400000),
         });
         setCookie(fresh);
@@ -215,10 +266,29 @@ export const server = createServer(async (req, res) => {
         setCookie("");
         return back();
       }
-      if (!admin && s.pending) return back();
-      if (!admin && action === "clear") {
-        Object.assign(s, { history: [], error: false, draft: "" });
-        return back();
+      if (!admin) {
+        if (open) {
+          const index = s.chats.findIndex((c) => c.key === open);
+          if (index < 0) return fail(400);
+          s.chats.unshift(...s.chats.splice(index, 1));
+        } else if (action === "new") {
+          const current = s.chats[0];
+          if (current.turns.length || current.pending || current.draft) {
+            s.chats.unshift(newChat(current.provider));
+            s.chats.length = Math.min(20, s.chats.length);
+          }
+        } else if (
+          action !== "current" &&
+          action !== "list" &&
+          action !== "send"
+        )
+          return fail(400);
+        if (open || action !== "send") {
+          s.list = !open && action === "list";
+          s.csrf = id();
+          return back();
+        }
+        if (s.list || s.chats[0].pending) return back();
       }
       if (!providers.includes(provider)) return fail(400);
       if (admin) {
@@ -246,29 +316,41 @@ export const server = createServer(async (req, res) => {
           prompt.length > 4000
         )
           return fail(400);
-        if (provider !== s.provider || cfg.model !== s.model) s.history = [];
-        Object.assign(s, {
+        const c = s.chats[0];
+        const previous = c.turns.at(-1);
+        const changed =
+          previous &&
+          (provider !== previous.provider || cfg.model !== previous.model);
+        s.csrf = id();
+        Object.assign(c, {
           provider,
-          model: cfg.model,
           pending: true,
           error: false,
           draft: prompt,
-          csrf: id(),
         });
-        const messages = [
-          ...s.history.slice(-10),
-          { role: "user", content: prompt.trim() },
-        ];
+        const messages = c.turns.slice(-5).flatMap((t) => [
+          { role: "user", content: t.prompt },
+          { role: "assistant", content: t.content },
+        ]);
+        messages.push({ role: "user", content: prompt.trim() });
         const job = answer(provider, cfg, messages)
           .then((content) => {
-            s.history = [...messages, { role: "assistant", content }];
-            s.draft = "";
+            c.title ||= prompt.trim().slice(0, 80);
+            c.turns.push({
+              provider,
+              model: cfg.model,
+              changed,
+              prompt: prompt.trim(),
+              content,
+            });
+            c.turns = c.turns.slice(-6);
+            c.draft = "";
           })
           .catch(() => {
-            s.error = true;
+            c.error = true;
           })
           .finally(() => {
-            s.pending = false;
+            c.pending = false;
           });
         await Promise.race([
           job,
@@ -280,8 +362,8 @@ export const server = createServer(async (req, res) => {
     if (req.method !== "GET") return fail(405);
     let html = s
       ? (admin ? settings(s.note || "") : chat(s)) +
-        '<form method="post"><button name="action" value="logout">Sign out</button></form>'
-      : `<form method="post"><label>${admin ? "Admin" : "Chat"} password<input name="password" type="password"></label><button>Sign in</button></form>`;
+        '<form method="post"><button class="exit" name="action" value="logout">Sign out</button></form>'
+      : '<form class="login" method="post"><input aria-label="Password" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required></form>';
     if (s) {
       s.note = "";
       html = html.replaceAll(
@@ -290,8 +372,9 @@ export const server = createServer(async (req, res) => {
       );
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kindlebrain</title>
-<style>body{max-width:36em;margin:1em auto;padding:0 4%;font:20px/1.45 Georgia,serif;color:black;background:white}h1{font-size:1.35em;border-bottom:3px double}input,textarea,select,button{font:inherit;border:2px solid black;background:white;color:black;padding:.35em;max-width:100%;margin:.25em 0;box-sizing:border-box}textarea,input{display:block;width:100%}button{background:black;color:white;padding:.35em .8em}fieldset,.turn{margin:1em 0}.turn{border-bottom:1px solid;padding-bottom:.7em}.turn div{white-space:pre-wrap;word-wrap:break-word}a{color:black}p{font-size:.88em}</style></head><body><h1>Kindlebrain</h1>${html}</body></html>`);
+    res.end(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${s ? "Kindlebrain" : ""}</title><style>${styles}</style></head><body>${admin && s ? "<h1>Kindlebrain</h1>" : ""}${html}</body></html>`,
+    );
   } catch {
     fail(500);
   }
