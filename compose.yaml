@@ -1,0 +1,28 @@
+services:
+  app:
+    image: node:24-alpine
+    restart: unless-stopped
+    user: node
+    working_dir: /home/node
+    command: ["node", "server.mjs"]
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?required}
+      CHAT_PASSWORD: ${CHAT_PASSWORD:?required}
+      SECRET: ${SECRET:?required}
+      DATA: /home/node/data/keys.enc
+    volumes:
+      - ./server.mjs:/home/node/server.mjs:ro
+      - ./data:/home/node/data
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?required}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    ports:
+      - "80:80"
+      - "443:443"
+volumes:
+  certificates:
