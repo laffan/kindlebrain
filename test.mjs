@@ -102,3 +102,40 @@ test("login, encrypted settings and script-free multi-turn chat", async (t) => {
   await fresh(msg);
   assert.equal(calls.at(-1)[2].messages.length, 7);
 });
+
+test("folder redirects, login, cookie paths and isolation from site root", async (t) => {
+  process.env.BASE_PATH = "/kindle";
+  const { server: app } = await import("./server.mjs?folder");
+  delete process.env.BASE_PATH;
+  app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => app.once("listening", resolve));
+  t.after(() => app.close());
+  const url = "http://127.0.0.1:" + app.address().port;
+  assert.equal((await fetch(url + "/")).status, 404);
+  assert.equal(
+    (await fetch(url + "/kindle", { redirect: "manual" })).headers.get(
+      "location",
+    ),
+    "/kindle/",
+  );
+  for (const [path, password] of [
+    ["/kindle/", chat],
+    ["/kindle/admin", admin],
+  ]) {
+    const r = await fetch(url + path, {
+      method: "POST",
+      body: new URLSearchParams({ password }),
+      redirect: "manual",
+    });
+    assert.equal(r.headers.get("location"), path);
+    const cookie = r.headers.get("set-cookie");
+    assert.ok(cookie.includes("Path=" + path + ";"));
+    const page = await fetch(url + path, {
+      headers: { cookie: cookie.split(";")[0] },
+    });
+    assert.match(
+      await page.text(),
+      password === chat ? /Current chat/ : /Model settings/,
+    );
+  }
+});

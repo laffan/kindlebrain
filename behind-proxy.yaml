@@ -1,0 +1,9 @@
+services:
+  app:
+    extends:
+      file: compose.yaml
+      service: app
+    environment:
+      BASE_PATH: ${BASE_PATH:-}
+    ports:
+      - "127.0.0.1:3000:3000"

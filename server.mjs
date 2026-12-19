@@ -9,6 +9,7 @@ const {
   SECRET,
   DATA = "./keys.enc",
   LOCAL,
+  BASE_PATH = "",
 } = process.env;
 if (
   ![ADMIN_PASSWORD, CHAT_PASSWORD, SECRET].every((x) => x?.length >= 16) ||
@@ -18,6 +19,8 @@ if (
   throw Error(
     "Set distinct passwords (16+ characters) and a 32-byte hex SECRET",
   );
+if (BASE_PATH && !/^\/[A-Za-z0-9_-]+$/.test(BASE_PATH))
+  throw Error("Use a single folder like /kindle without a trailing slash");
 const key = Buffer.from(SECRET, "hex");
 function load(file, fallback) {
   if (!existsSync(file)) return fallback;
@@ -160,7 +163,7 @@ function chat(s) {
 
   const options = providers.filter((p) => config[p]);
   const composer = current.pending
-    ? '<p>Waiting for a reply. <a href="/">Check for answer</a></p>'
+    ? '<p>Waiting for a reply. <a href="./">Check for answer</a></p>'
     : !options.length
       ? "<p>Set up a model at /admin on your computer.</p>"
       : (current.error
@@ -219,12 +222,16 @@ section+section{border-top:1px solid;padding-top:1em}
 `;
 export const server = createServer(async (req, res) => {
   const path = req.url,
-    admin = path === "/admin";
+    admin = path === BASE_PATH + "/admin";
+  if (BASE_PATH && path === BASE_PATH && req.method === "GET") {
+    res.writeHead(302, { Location: BASE_PATH + "/" });
+    return res.end();
+  }
   const fail = (code) => {
     res.writeHead(code);
     res.end("Request rejected. Reload the page and try again.");
   };
-  if (!admin && path !== "/") return fail(404);
+  if (!admin && path !== BASE_PATH + "/") return fail(404);
   const cookie = admin ? "kb_admin" : "kb_chat";
   const sid = (req.headers.cookie || "")
     .split(/; */)

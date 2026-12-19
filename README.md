@@ -4,27 +4,43 @@ Personal, text-only chat for a Kindle Paperwhite. The droplet calls OpenAI Chat 
 
 ## Install on a DigitalOcean droplet
 
-Use a fresh Ubuntu droplet with [Docker Engine and Compose v2](https://docs.docker.com/engine/install/ubuntu/), Git and OpenSSL. Point a DNS A record at the droplet. Allow inbound TCP 80 and 443 for Caddy and restrict SSH to trusted addresses. Leave port 3000 closed. Replace the hostname below. Run once in a fresh checkout.
+Use Ubuntu with Python 3.9+, Git and [Docker Engine and Compose v2](https://docs.docker.com/engine/install/ubuntu/). For a shared droplet use Docker Engine 28+ for loopback port isolation. Keep port 3000 closed publicly. Allow HTTPS and restrict SSH to trusted addresses.
+
+### Existing host web server and a folder
+
+Example URL **https://dev.example.com/kindle/**. If the hostname already points directly to this droplet, Porkbun needs no change. Otherwise in Porkbun DNS add an A record with host `dev` and the droplet's public IPv4. The script assumes one direct IPv4, without AAAA or CDN records. DNS only selects the host. The web server routes the folder. Only share a hostname with trusted apps. Scripts on the same origin can access signed-in pages, including admin. Use a dedicated hostname if testing untrusted code.
+
+Replace the sample hostname and IP. The first run checks DNS, Docker, Compose and local TCP bind availability without installing. The second generates private settings and starts only the app on loopback. It leaves existing web servers, firewalls and DNS untouched.
 
 ```sh
 git clone https://github.com/laffan/kindlebrain.git
 cd kindlebrain
-sudo install -d -m 700 -o 1000 -g 1000 data
-umask 077
-(
-  set -C
-  {
-    echo DOMAIN=chat.example.com
-    echo ADMIN_PASSWORD=$(openssl rand -hex 20)
-    echo CHAT_PASSWORD=$(openssl rand -hex 10)
-    echo SECRET=$(openssl rand -hex 32)
-  } > .env
-)
-sudo docker compose up -d
-sudo docker compose ps
+sudo python3 setup.py dev.example.com 192.0.2.10 --folder /kindle
+sudo python3 setup.py dev.example.com 192.0.2.10 --folder /kindle --install
 ```
 
-Read the passwords privately from .env. Keep that file secure and back up SECRET separately. Losing it prevents recovery of saved keys. Never regenerate it over an existing installation. Caddy obtains an HTTPS certificate automatically. Check `sudo docker compose logs proxy` if HTTPS fails.
+For host Nginx add these locations inside the existing HTTPS server block. Preserve the prefix by omitting a trailing slash on the upstream. Validate with `sudo nginx -t` before reloading Nginx.
+
+```nginx
+location = /kindle { return 302 /kindle/; }
+location ^~ /kindle/ {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+For host Caddy use `reverse_proxy /kindle/* 127.0.0.1:3000` inside the existing site block. Open **https://dev.example.com/kindle/** and **https://dev.example.com/kindle/admin** from another network to verify public routing and TLS. Local checks cannot confirm external firewall rules. A containerized proxy needs its own network configuration.
+
+### Dedicated hostname with free ports
+
+In a fresh checkout omit `--folder /kindle` from both commands and use your dedicated hostname. This checks local ports 80 and 443 and starts bundled Caddy for automatic HTTPS. Allow inbound TCP 80 and 443. Use `--behind-proxy` instead for root hosting behind your own HTTPS server. The script refuses to replace existing settings or stored chats. For an installed app use `sudo docker compose ps` and `sudo docker compose up -d` from the project directory.
+
+### First login
+
+Adjust the example URLs below to include your chosen folder.
+
+Read the passwords privately from .env. Keep that file secure and back up SECRET separately. Losing it prevents recovery of saved keys. Never regenerate it over an existing installation. For bundled Caddy, check `sudo docker compose logs proxy` if HTTPS fails.
 
 1. On a computer open **https://chat.example.com/admin** with ADMIN_PASSWORD and press Enter. Save a key and exact text model ID for one or both providers. Choose a model available to your account from [OpenAI](https://platform.openai.com/docs/models) (Chat Completions compatible) or [Anthropic](https://platform.claude.com/docs/en/about-claude/models/overview) (Messages compatible). API billing is separate from consumer subscriptions. Set spending alerts or limits. Sign out.
 2. On the Kindle connect to Wi-Fi, enable cookies, open **https://chat.example.com/** and enter CHAT_PASSWORD. Press Enter or Go to sign in. Select a model and send a short message. For slow replies tap **Check for answer**. Refreshing the resulting GET page does not send another prompt. Requests time out after 90 seconds. A failed request may still incur charges.
