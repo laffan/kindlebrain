@@ -156,3 +156,96 @@ test("folder redirects, login, cookie paths and isolation from site root", async
     );
   }
 });
+
+test("Next tab lists, adds, edits and completes What Next to-dos", async (t) => {
+  Object.assign(process.env, {
+    WHATNEXT_URL: "https://todo.example.com/",
+    WHATNEXT_TOKEN: "todo-token",
+  });
+  const { server: app } = await import("./server.mjs?next");
+  delete process.env.WHATNEXT_URL;
+  delete process.env.WHATNEXT_TOKEN;
+  app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => app.once("listening", resolve));
+  t.after(() => app.close());
+  const url = "http://127.0.0.1:" + app.address().port + "/";
+  const http = fetch;
+  const calls = [];
+  const todo = {
+    id: "t-1",
+    type: "todo",
+    title: "<b>Call</b>",
+    notes: "",
+    when: "today",
+    deadline: null,
+  };
+  t.mock.method(globalThis, "fetch", async (to, opts) => {
+    calls.push([to, opts.method, opts.headers, opts.body]);
+    if (to.endsWith("/overview"))
+      return Response.json({
+        counts: { inbox: 0, today: 1, upcoming: 0, anytime: 0, someday: 0 },
+        areas: [{ id: "a-1", title: "Home" }],
+        projects: [{ id: "p-1", title: "Garden", area: "Home", open_todos: 2 }],
+      });
+    if (to.includes("/items/")) return Response.json(todo);
+    if (opts.method === "PATCH" && JSON.parse(opts.body).deadline === "soon")
+      return Response.json(
+        { error: { message: "The deadline must be a date." } },
+        { status: 400 },
+      );
+    return Response.json({ items: [todo] });
+  });
+  let cookie = "",
+    csrf = "";
+  const page = async (data, status = data ? 303 : 200) => {
+    const r = await http(url, {
+      method: data ? "POST" : "GET",
+      redirect: "manual",
+      headers: { cookie },
+      body: data ? new URLSearchParams({ csrf, ...data }) : undefined,
+    });
+    assert.equal(r.status, status);
+    cookie = r.headers.get("set-cookie")?.split(";")[0] ?? cookie;
+    const html = await r.text();
+    csrf = html.match(/name="csrf" value="([^"]+)/)?.[1] || csrf;
+    assert.doesNotMatch(html, /<script|todo-token/i);
+    return html;
+  };
+  await page({ password: chat });
+  await page();
+  await page({ action: "next" });
+  const list = await page();
+  assert.match(list, /value="next" class="active"/);
+  assert.match(list, /value="a:a-1"[^]*Garden <small>2<\/small>/);
+  assert.match(list, /&lt;b&gt;Call&lt;\/b&gt;/);
+  assert.equal(calls[1][0], "https://todo.example.com/api/v1/lists/today");
+  assert.equal(calls[1][2].Authorization, "Bearer todo-token");
+  await page({ place: "../admin" }, 400);
+  await page({ place: "p:p-1" });
+  assert.match(await page(), /<h2>Garden<\/h2>/);
+  assert.equal(calls.at(-1)[0].split("v1")[1], "/todos?project=p-1");
+  await page({ action: "add", title: "Water roses" });
+  assert.deepEqual(JSON.parse(calls.at(-1)[3]), {
+    title: "Water roses",
+    project: "p-1",
+  });
+  await page();
+  await page({ item: "t-1" });
+  assert.match(await page(), /Edit to-do[^]*value="today"/);
+  const edit = { title: "Call", notes: "Ask", when: "today", deadline: "" };
+  await page({ action: "update", ...edit, deadline: "soon" });
+  assert.match(await page(), /The deadline must be a date\.[^]*Edit to-do/);
+  await page({ action: "update", ...edit });
+  assert.deepEqual(JSON.parse(calls.at(-1)[3]), {
+    title: "Call",
+    notes: "Ask",
+    deadline: null,
+  });
+  assert.match(calls.at(-1)[0], /\/todos\/t-1$/);
+  assert.doesNotMatch(await page(), /Edit to-do/);
+  await page({ done: "t-1" });
+  assert.match(calls.at(-1)[0], /\/todos\/t-1\/complete$/);
+  await page();
+  await page({ action: "current" });
+  assert.match(await page(), /Write a message/);
+});

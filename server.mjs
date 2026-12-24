@@ -11,6 +11,8 @@ const {
   DATA = "./keys.enc",
   LOCAL,
   BASE_PATH = "",
+  WHATNEXT_URL,
+  WHATNEXT_TOKEN,
 } = process.env;
 if (
   ![ADMIN_PASSWORD, CHAT_PASSWORD, SECRET].every((x) => x?.length >= 16) ||
@@ -101,6 +103,141 @@ async function answer(provider, { model, token }, messages) {
   if (typeof value !== "string" || !value.trim()) throw Error();
   return value;
 }
+// What Next (github.com/laffan/what-next). The token stays on the server.
+const lists = ["inbox", "today", "upcoming", "anytime", "someday"];
+const itemId = /^[A-Za-z0-9-]{1,64}$/;
+async function whatNext(path, method = "GET", body) {
+  const response = await fetch(
+    WHATNEXT_URL.replace(/\/+$/, "") + "/api/v1" + path,
+    {
+      method,
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        Authorization: "Bearer " + WHATNEXT_TOKEN,
+        ...(body && { "Content-Type": "application/json" }),
+      },
+      body: body && JSON.stringify(body),
+    },
+  );
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok)
+    throw Object.assign(
+      Error(data.error?.message || "What Next answered " + response.status),
+      { shown: true },
+    );
+  return data;
+}
+const unreachable = (e) =>
+  e.shown
+    ? e.message
+    : "What Next did not answer. Check WHATNEXT_URL and WHATNEXT_TOKEN.";
+function where(place) {
+  const [kind, value] = place.split(":");
+  if (!value) return { list: "/lists/" + place, add: { when: place } };
+  const key = kind === "p" ? "project" : "area";
+  return { list: `/todos?${key}=${value}`, add: { [key]: value } };
+}
+async function plan(s, form) {
+  const { action, place, item, done, title, notes, when, deadline } = form;
+  s.next = true;
+  s.list = false;
+  s.csrf = id();
+  if (action === "next" || action === "close" || place) s.edit = "";
+  if (place) s.place = place;
+  if (item) s.edit = item;
+  try {
+    if (action === "add")
+      await whatNext("/todos", "POST", {
+        title,
+        ...where(s.place || "today").add,
+      });
+    if (done) await whatNext(`/todos/${done}/complete`, "POST");
+    if (s.edit && action === "complete")
+      await whatNext(`/todos/${s.edit}/complete`, "POST");
+    if (s.edit && action === "update")
+      await whatNext(`/todos/${s.edit}`, "PATCH", {
+        title,
+        notes,
+        deadline: deadline.trim() || null,
+        ...(when.trim() && when.trim() !== s.was && { when: when.trim() }),
+      });
+    if (action === "complete" || action === "update") s.edit = "";
+  } catch (e) {
+    s.problem = unreachable(e);
+  }
+}
+async function next(s) {
+  const top = tabs(s);
+  if (!WHATNEXT_URL || !WHATNEXT_TOKEN)
+    return (
+      top + "<p>Add WHATNEXT_URL and WHATNEXT_TOKEN to .env to use Next.</p>"
+    );
+  const place = s.place || "today";
+  let overview, items;
+  try {
+    [overview, items] = await Promise.all([
+      s.edit ? null : whatNext("/overview"),
+      whatNext(s.edit ? "/items/" + s.edit : where(place).list),
+    ]);
+  } catch (e) {
+    return top + `<p>${esc(unreachable(e))}</p>`;
+  }
+  const problem = s.problem ? `<p>${esc(s.problem)}</p>` : "";
+  s.problem = "";
+  if (s.edit) {
+    s.was = items.when;
+    return (
+      top +
+      problem +
+      `<h2>Edit to-do</h2><form method="post"><div class="edit">
+ <label>Title<input name="title" value="${esc(items.title)}" maxlength="4000" required></label>
+ <label>Notes<textarea name="notes" rows="5" maxlength="6000">${esc(items.notes || "")}</textarea></label>
+ <label>When<input name="when" value="${esc(items.when || "")}" placeholder="today, tomorrow, someday or YYYY-MM-DD"></label>
+ <label>Deadline<input name="deadline" value="${esc(items.deadline || "")}" placeholder="YYYY-MM-DD"></label>
+ <button name="action" value="update">Save</button> <button name="action" value="complete">Complete</button> <button name="action" value="close" formnovalidate>Cancel</button>
+ </div></form>`
+    );
+  }
+  const link = (value, label, count) =>
+    `<button name="place" value="${esc(value)}" class="${place === value ? "active" : ""}">${esc(label)}${count ? ` <small>${count}</small>` : ""}</button>`;
+  const projects = (area) =>
+    overview.projects
+      .filter((p) => p.area === area)
+      .map((p) => link("p:" + p.id, p.title, p.open_todos))
+      .join("");
+  const side =
+    '<form method="post"><div class="side">' +
+    lists
+      .map((l) => link(l, l[0].toUpperCase() + l.slice(1), overview.counts[l]))
+      .join("") +
+    projects(null) +
+    overview.areas
+      .map((a) => "<hr>" + link("a:" + a.id, a.title) + projects(a.title))
+      .join("") +
+    "</div></form>";
+  const heading = lists.includes(place)
+    ? place[0].toUpperCase() + place.slice(1)
+    : [...overview.projects, ...overview.areas].find(
+        (x) => x.id === place.slice(2),
+      )?.title || "Not found";
+  const add =
+    place === "upcoming"
+      ? ""
+      : `<form method="post"><div class="compose"><input name="title" aria-label="New to-do" placeholder="New to-do" maxlength="4000" required><button name="action" value="add">Add</button></div></form>`;
+  const rows = items.items
+    .map((t) =>
+      t.type === "project"
+        ? `<div class="row"><button name="place" value="p:${esc(t.id)}">${esc(t.title)}</button></div>`
+        : `<div class="row"><button name="done" value="${esc(t.id)}" aria-label="Complete"></button><button name="item" value="${esc(t.id)}">${esc(t.title)}${t.deadline ? ` <small>Due ${esc(t.deadline)}</small>` : ""}</button></div>`,
+    )
+    .join("");
+  return (
+    top +
+    side +
+    `<div class="todos"><h2>${esc(heading)}</h2>${problem}${add}<form method="post">${rows || "<p>Nothing here.</p>"}</form></div>`
+  );
+}
 const esc = (x) =>
   String(x)
     .replaceAll("&", "&amp;")
@@ -137,14 +274,18 @@ function newChat(provider) {
   return { key: id(), provider, turns: [] };
 }
 
+function tabs(s) {
+  const on = (x) => (x ? "active" : "");
+  return `<nav><form method="post">
+ <button name="action" value="new" aria-label="New chat">+</button><button name="action" value="current" class="${on(!s.list && !s.next)}">Current chat</button><button name="action" value="list" class="${on(s.list)}">Chats</button><button name="action" value="next" class="${on(s.next)}">Next</button><button name="action" value="logout">Sign out</button>
+ </form></nav>`;
+}
+
 function chat(s) {
   const current = s.chats[0];
-  const tabs = `<nav><form method="post">
- <button name="action" value="new" aria-label="New chat">+</button><button name="action" value="current" class="${s.list ? "" : "active"}">Current chat</button><button name="action" value="list" class="${s.list ? "active" : ""}">Chats</button><button name="action" value="logout">Sign out</button>
- </form></nav>`;
   if (s.list)
     return (
-      tabs +
+      tabs(s) +
       '<form method="post"><div class="index">' +
       s.chats
         .map(
@@ -179,7 +320,7 @@ function chat(s) {
   const warning = current.unsaved
     ? "<p>Could not save the latest reply to disk. Check available storage and file permissions.</p>"
     : "";
-  return tabs + warning + composer + turns.join("");
+  return tabs(s) + warning + composer + turns.join("");
 }
 
 const styles = `
@@ -193,10 +334,11 @@ fieldset{margin:1em 0}a{color:black}
 nav{margin-bottom:1.2em}
 nav button,.index button,.compose button,select,small,h2,.exit{font: bold 17px Arial,sans-serif}
 nav button{width:32%;height:50px;background:white;color:black;margin:0;padding:0}
-nav button[value=new]{width:13%;font-size:26px;vertical-align:top}
-nav button+button{width:38%;border-left:0;vertical-align:top}
-nav button[value=list]{width:21%}
-nav button[value=logout]{width:26%;margin-left:2%;border-left:2px solid}
+nav button[value=new]{width:11%;font-size:26px;vertical-align:top}
+nav button+button{width:33%;border-left:0;vertical-align:top}
+nav button[value=list]{width:19%}
+nav button[value=next]{width:16%}
+nav button[value=logout]{width:19%;margin-left:2%;border-left:2px solid}
 @media(max-width:400px){nav button{font-size:14px}}
 nav .active{background:black;color:white}
 .question{border-left:4px solid;padding-left:.75em;font-style:italic;margin-bottom:1em;white-space:pre-wrap}
@@ -213,6 +355,20 @@ section{margin:1em 0}
 section+section{border-top:1px solid;padding-top:1em}
 .index button{display:block;text-align:left;width:100%;border:none;border-bottom:1px solid;background:white;color:black;font:22px Georgia,serif;padding:.9em 0}
 .exit{background:white;color:black;border:0;text-decoration:underline;padding:.65em 0}
+.side{float:left;width:32%;margin-right:5%}
+.side button,.row button{display:block;width:100%;text-align:left;background:white;color:black;border:0;margin:0}
+.side button{font:bold 17px Arial,sans-serif;padding:.4em 0}
+.side small,.row small{display:inline;font-weight:normal;letter-spacing:0}
+.side .active{text-decoration:underline}
+hr{border:0;border-top:1px solid;margin:.5em 0}
+.todos{overflow:hidden}
+.compose input{display:inline-block;width:72%;height:48px;border:0;margin:0;vertical-align:top}
+.row{border-bottom:1px solid}
+.row button{display:inline-block;width:auto;max-width:85%;padding:.6em 0;vertical-align:middle}
+.row button[name=done]{width:1.2em;height:1.2em;border:2px solid;margin-right:.6em;padding:0}
+.edit textarea{border:2px solid;margin:.25em 0}
+.edit button{width:auto}
+@media(max-width:500px){.side{float:none;width:auto;margin:0 0 1em}}
 `;
 export const server = createServer(async (req, res) => {
   const path = req.url,
@@ -262,6 +418,7 @@ export const server = createServer(async (req, res) => {
         body += chunk;
         if (body.length > 64000) return fail(413);
       }
+      const form = Object.fromEntries(new URLSearchParams(body));
       const {
         password,
         csrf,
@@ -272,7 +429,10 @@ export const server = createServer(async (req, res) => {
         token,
         model,
         prompt,
-      } = Object.fromEntries(new URLSearchParams(body));
+        place,
+        item,
+        done,
+      } = form;
       if (!s) {
         if (!password) return back();
         if (failures >= 20) return fail(429);
@@ -310,6 +470,27 @@ export const server = createServer(async (req, res) => {
         s.note = "Conversation deleted.";
         return back();
       }
+      if (
+        !admin &&
+        (place ||
+          item ||
+          done ||
+          ["next", "add", "update", "complete", "close"].includes(action))
+      ) {
+        const text = ["title", "notes", "when", "deadline"];
+        if (
+          (place &&
+            !lists.includes(place) &&
+            !/^[pa]:[A-Za-z0-9-]{1,64}$/.test(place)) ||
+          [item, done].some((x) => x && !itemId.test(x)) ||
+          (["add", "update"].includes(action) && !form.title?.trim()) ||
+          (action === "update" && text.some((k) => form[k] === undefined)) ||
+          text.some((k) => form[k]?.length > (k === "notes" ? 6000 : 4000))
+        )
+          return fail(400);
+        await plan(s, form);
+        return back();
+      }
       if (!admin) {
         if (open) {
           const index = s.chats.findIndex((c) => c.key === open);
@@ -328,6 +509,7 @@ export const server = createServer(async (req, res) => {
         )
           return fail(400);
         if (open || action !== "send") {
+          s.next = false;
           s.list = !open && action === "list";
           if (s.list) {
             const local = s.chats.filter((c) => !c.turns.length);
@@ -339,7 +521,7 @@ export const server = createServer(async (req, res) => {
           s.csrf = id();
           return back();
         }
-        if (s.list || s.chats[0].pending) return back();
+        if (s.list || s.next || s.chats[0].pending) return back();
       }
       if (!providers.includes(provider)) return fail(400);
       if (admin) {
@@ -426,7 +608,9 @@ export const server = createServer(async (req, res) => {
             settings(s.note || ""),
             Boolean(s.note && s.note.includes("settings")),
           )
-        : chat(s)
+        : s.next
+          ? await next(s)
+          : chat(s)
       : '<form class="login" method="post"><input aria-label="Password" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required></form>';
     if (s) {
       s.note = "";

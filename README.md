@@ -56,6 +56,12 @@ Open the admin page in a modern browser and choose **Chats**. Search across save
 
 For an existing deployment, run `git pull --ff-only` and `sudo docker compose up -d --force-recreate app` in the checkout to include the dashboard module. This ends active sessions and keeps saved data.
 
+## Next
+
+The **Next** tab shows your [What Next](https://github.com/laffan/what-next) lists. The sidebar holds Inbox, Today, Upcoming, Anytime, Someday, then projects grouped by area. Tap one to see its open to-dos. Add a to-do at the top of any list except Upcoming. Tap the square to complete a to-do. Tap its title to edit the title, notes, when or deadline.
+
+On the What Next server create a token with `sudo whatnext token Kindlebrain read,add,edit`. Add `WHATNEXT_URL` (such as `https://todo.example.com`) and `WHATNEXT_TOKEN` to `.env`, then run `sudo docker compose up -d --force-recreate app`. The droplet calls the What Next API. The token never reaches the Kindle. Without both settings the tab explains what to add. A token without `edit` can list and add but not edit or complete.
+
 ## Browser considerations
 
 [Earlier browser reports](https://blog.the-ebook-reader.com/2020/01/24/why-does-the-web-browser-still-suck-on-kindles/) describe crashes and incomplete pages. [Testing during the 5.16.4 rollout](https://blog.the-ebook-reader.com/2023/11/07/new-improved-web-browser-now-available-on-some-kindles/) found different browser versions and a limited-memory warning. JavaScript behavior varies. The chat uses native HTML forms, plain links, full page loads and high contrast text. No scripts, streaming, custom fonts or external assets are needed. If HTTPS fails, check the clock and update firmware. Keep HTTPS enabled. Older devices may lack compatible TLS or certificates.
