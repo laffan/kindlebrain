@@ -10,6 +10,8 @@ services:
       CHAT_PASSWORD: ${CHAT_PASSWORD:?required}
       SECRET: ${SECRET:?required}
       DATA: /home/node/data/keys.enc
+      WHATNEXT_URL: ${WHATNEXT_URL:-}
+      WHATNEXT_TOKEN: ${WHATNEXT_TOKEN:-}
     volumes:
       - ./server.mjs:/home/node/server.mjs:ro
       - ./admin.mjs:/home/node/admin.mjs:ro
