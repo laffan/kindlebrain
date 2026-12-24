@@ -327,7 +327,7 @@ const styles = `
 body{max-width:32em;margin:1em auto;padding:0 4%;font:20px/1.48 Georgia,serif;color:black;background:white;word-wrap:break-word}
 input,textarea,select,button{font:inherit;border:2px solid black;background:white;color:black;padding:.45em;max-width:100%;margin:.25em 0;box-sizing:border-box;border-radius:0}
 textarea,input{display:block;width:100%}
-button{background:black;color:white;padding:.45em .8em;cursor:pointer}
+button{background:black;color:white;padding:.45em .8em;cursor:pointer;font:bold 17px Arial,sans-serif}
 fieldset{margin:1em 0}a{color:black}
 .login{max-width:16em;margin:25% auto}
 .login input{text-align:center;letter-spacing:.2em}
@@ -353,18 +353,19 @@ select,.compose button{height:48px;width:72%;border:0;margin:0;vertical-align:to
 h2{border-bottom:3px double;padding-bottom:.6em}
 section{margin:1em 0}
 section+section{border-top:1px solid;padding-top:1em}
-.index button{display:block;text-align:left;width:100%;border:none;border-bottom:1px solid;background:white;color:black;font:22px Georgia,serif;padding:.9em 0}
+.index button{display:block;text-align:left;width:100%;border:none;border-bottom:1px solid;background:white;color:black;font:20px Arial,sans-serif;padding:.9em 0}
 .exit{background:white;color:black;border:0;text-decoration:underline;padding:.65em 0}
 .side{float:left;width:32%;margin-right:5%}
 .side button,.row button{display:block;width:100%;text-align:left;background:white;color:black;border:0;margin:0}
 .side button{font:bold 17px Arial,sans-serif;padding:.4em 0}
-.side small,.row small{display:inline;font-weight:normal;letter-spacing:0}
+.side small{display:inline;font-weight:normal;letter-spacing:0}
 .side .active{text-decoration:underline}
 hr{border:0;border-top:1px solid;margin:.5em 0}
 .todos{overflow:hidden}
 .compose input{display:inline-block;width:72%;height:48px;border:0;margin:0;vertical-align:top}
 .row{border-bottom:1px solid}
-.row button{display:inline-block;width:auto;max-width:85%;padding:.6em 0;vertical-align:middle}
+.row button{display:inline-block;width:auto;max-width:85%;padding:.6em 0;vertical-align:middle;font:20px Arial,sans-serif}
+.row small{margin:.3em 0 0}
 .row button[name=done]{width:1.2em;height:1.2em;border:2px solid;margin-right:.6em;padding:0}
 .edit textarea{border:2px solid;margin:.25em 0}
 .edit button{width:auto}
